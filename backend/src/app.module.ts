@@ -9,11 +9,13 @@ import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
 import { ConfigModule } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
+import { RedisModule } from './redis/redis.module';
 
 @Module({
   imports: [
     MongooseModule.forRoot('mongodb://localhost:27017/restaurant-db'),
-    ConfigModule.forRoot({ isGlobal: true }), // This loads the .env file
+    ConfigModule.forRoot({ isGlobal: true }),
+    RedisModule,
     BranchesModule,
     TablesModule,
     ProductsModule,

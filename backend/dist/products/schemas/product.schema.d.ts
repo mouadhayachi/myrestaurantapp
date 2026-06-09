@@ -54,6 +54,15 @@ export declare const ProductSchema: import("mongoose").Schema<Product, import("m
     }, "id"> & {
         id: string;
     }> | undefined;
+    courseCategory?: import("mongoose").SchemaDefinitionProperty<CourseCategory, Product, Document<unknown, {}, Product, {
+        id: string;
+    }, import("mongoose").DefaultSchemaOptions> & Omit<Product & Required<{
+        _id: Types.ObjectId;
+    }> & {
+        __v: number;
+    }, "id"> & {
+        id: string;
+    }> | undefined;
     standardPrice?: import("mongoose").SchemaDefinitionProperty<number, Product, Document<unknown, {}, Product, {
         id: string;
     }, import("mongoose").DefaultSchemaOptions> & Omit<Product & Required<{
@@ -64,15 +73,6 @@ export declare const ProductSchema: import("mongoose").Schema<Product, import("m
         id: string;
     }> | undefined;
     imageUrl?: import("mongoose").SchemaDefinitionProperty<string, Product, Document<unknown, {}, Product, {
-        id: string;
-    }, import("mongoose").DefaultSchemaOptions> & Omit<Product & Required<{
-        _id: Types.ObjectId;
-    }> & {
-        __v: number;
-    }, "id"> & {
-        id: string;
-    }> | undefined;
-    courseCategory?: import("mongoose").SchemaDefinitionProperty<CourseCategory, Product, Document<unknown, {}, Product, {
         id: string;
     }, import("mongoose").DefaultSchemaOptions> & Omit<Product & Required<{
         _id: Types.ObjectId;

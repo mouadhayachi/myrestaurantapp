@@ -44,7 +44,7 @@ __decorate([
 exports.StatusLog = StatusLog = __decorate([
     (0, mongoose_1.Schema)({ _id: false })
 ], StatusLog);
-class OrderItem {
+let OrderItem = class OrderItem {
     productId;
     name;
     quantity;
@@ -54,7 +54,8 @@ class OrderItem {
     courseCategory;
     status;
     statusHistory;
-}
+    cookingDurationSeconds;
+};
 exports.OrderItem = OrderItem;
 __decorate([
     (0, mongoose_1.Prop)({ type: mongoose_2.Types.ObjectId, ref: 'Product', required: true }),
@@ -92,6 +93,13 @@ __decorate([
     (0, mongoose_1.Prop)({ type: [StatusLog], default: [] }),
     __metadata("design:type", Array)
 ], OrderItem.prototype, "statusHistory", void 0);
+__decorate([
+    (0, mongoose_1.Prop)({ required: false }),
+    __metadata("design:type", Number)
+], OrderItem.prototype, "cookingDurationSeconds", void 0);
+exports.OrderItem = OrderItem = __decorate([
+    (0, mongoose_1.Schema)()
+], OrderItem);
 let Order = class Order extends mongoose_2.Document {
     branchId;
     tableId;

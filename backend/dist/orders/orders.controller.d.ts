@@ -31,13 +31,13 @@ export declare class OrdersController {
     } & {
         id: string;
     })[]>;
-    updateItemStatus(orderId: string, itemId: string, status: ItemStatus): Promise<import("mongoose").Document<unknown, {}, import("./schemas/order.schema").Order, {}, import("mongoose").DefaultSchemaOptions> & import("./schemas/order.schema").Order & Required<{
+    updateItemStatus(orderId: string, itemId: string, status: ItemStatus): Promise<(import("mongoose").Document<unknown, {}, import("./schemas/order.schema").Order, {}, import("mongoose").DefaultSchemaOptions> & import("./schemas/order.schema").Order & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
         __v: number;
     } & {
         id: string;
-    }>;
+    }) | null | undefined>;
     closeOrder(orderId: string): Promise<import("mongoose").Document<unknown, {}, import("./schemas/order.schema").Order, {}, import("mongoose").DefaultSchemaOptions> & import("./schemas/order.schema").Order & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
@@ -45,6 +45,20 @@ export declare class OrdersController {
     } & {
         id: string;
     }>;
+    forceCloseOrder(orderId: string): Promise<import("mongoose").Document<unknown, {}, import("./schemas/order.schema").Order, {}, import("mongoose").DefaultSchemaOptions> & import("./schemas/order.schema").Order & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    }>;
+    addItemsToOrder(orderId: string, addItemsDto: any): Promise<(import("mongoose").Document<unknown, {}, import("./schemas/order.schema").Order, {}, import("mongoose").DefaultSchemaOptions> & import("./schemas/order.schema").Order & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    }) | null>;
     createBulk(createOrderDtos: any[]): Promise<({
         success: boolean;
         order: import("mongoose").Document<unknown, {}, import("./schemas/order.schema").Order, {}, import("mongoose").DefaultSchemaOptions> & import("./schemas/order.schema").Order & Required<{

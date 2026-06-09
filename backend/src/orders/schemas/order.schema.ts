@@ -26,6 +26,7 @@ export class StatusLog {
   timestamp!: Date; 
 }
 
+@Schema()
 export class OrderItem {
   @Prop({ type: Types.ObjectId, ref: 'Product', required: true })
   productId!: Types.ObjectId;
@@ -44,6 +45,10 @@ export class OrderItem {
 
   @Prop({ type: [StatusLog], default: [] })
   statusHistory!: StatusLog[];
+
+  // Cooking duration in seconds: recorded when item transitions PREPARING → READY
+  @Prop({ required: false })
+  cookingDurationSeconds?: number;
 }
 
 @Schema({ timestamps: true }) // <--- This automatically handles $T_1 (createdAt)

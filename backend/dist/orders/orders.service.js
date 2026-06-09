@@ -19,12 +19,15 @@ const mongoose_2 = require("mongoose");
 const order_schema_1 = require("./schemas/order.schema");
 const product_schema_1 = require("../products/schemas/product.schema");
 const order_enums_1 = require("./enums/order.enums");
+const redis_service_1 = require("../redis/redis.service");
 let OrdersService = class OrdersService {
     orderModel;
     productModel;
-    constructor(orderModel, productModel) {
+    redisService;
+    constructor(orderModel, productModel, redisService) {
         this.orderModel = orderModel;
         this.productModel = productModel;
+        this.redisService = redisService;
     }
     async createOrder(createOrderDto) {
         const { branchId, tableId, reservationId, items } = createOrderDto;
@@ -118,24 +121,52 @@ let OrdersService = class OrdersService {
         const order = await this.orderModel.findById(orderId);
         if (!order)
             throw new common_1.NotFoundException(`Order with ID ${orderId} not found.`);
-        const item = order.items.find((i) => i._id.toString() === itemId);
-        if (!item)
-            throw new common_1.NotFoundException(`Item with ID ${itemId} not found in this order.`);
-        item.status = newStatus;
-        item.statusHistory.push({ status: newStatus, timestamp: new Date() });
-        const allItemsPrepared = order.items.every((i) => i.status === order_enums_1.ItemStatus.READY || i.status === order_enums_1.ItemStatus.SERVED);
-        if (allItemsPrepared && !order.completedAt) {
-            order.completedAt = new Date();
+        let item = order.items.find((i) => i._id && i._id.toString() === itemId);
+        let itemIndex = item ? order.items.indexOf(item) : -1;
+        if (!item) {
+            const index = parseInt(itemId, 10);
+            if (!isNaN(index) && index >= 0 && index < order.items.length) {
+                item = order.items[index];
+                itemIndex = index;
+            }
         }
-        const allItemsServed = order.items.every((i) => i.status === order_enums_1.ItemStatus.SERVED);
-        if (allItemsServed) {
-            order.status = order_enums_1.OrderStatus.COMPLETED;
+        if (!item || itemIndex === -1)
+            throw new common_1.NotFoundException(`Item '${itemId}' not found in order '${orderId}'.`);
+        const resolvedItemId = item._id ? item._id.toString() : String(itemIndex);
+        const now = new Date();
+        let cookingSeconds = null;
+        if (newStatus === order_enums_1.ItemStatus.PREPARING) {
+            await this.redisService.recordCookingStart(orderId, resolvedItemId);
+        }
+        else if (newStatus === order_enums_1.ItemStatus.READY) {
+            cookingSeconds = await this.redisService.finalizeCookingTimer(orderId, resolvedItemId);
+        }
+        const itemSetFields = {
+            [`items.${itemIndex}.status`]: newStatus,
+        };
+        if (cookingSeconds !== null) {
+            itemSetFields[`items.${itemIndex}.cookingDurationSeconds`] = cookingSeconds;
+        }
+        await this.orderModel.updateOne({ _id: orderId }, {
+            $set: itemSetFields,
+            $push: { [`items.${itemIndex}.statusHistory`]: { status: newStatus, timestamp: now } },
+        });
+        const updated = await this.orderModel.findById(orderId);
+        if (!updated)
+            return;
+        const allPrepared = updated.items.every((i) => i.status === order_enums_1.ItemStatus.READY || i.status === order_enums_1.ItemStatus.SERVED);
+        const allServed = updated.items.every((i) => i.status === order_enums_1.ItemStatus.SERVED);
+        const topLevelUpdate = {};
+        if (allServed) {
+            topLevelUpdate.status = order_enums_1.OrderStatus.COMPLETED;
         }
         else {
-            order.status = order_enums_1.OrderStatus.IN_PROGRESS;
+            topLevelUpdate.status = order_enums_1.OrderStatus.IN_PROGRESS;
         }
-        order.markModified('items');
-        return await order.save();
+        if (allPrepared && !updated.completedAt) {
+            topLevelUpdate.completedAt = now;
+        }
+        return this.orderModel.findByIdAndUpdate(orderId, { $set: topLevelUpdate }, { new: true });
     }
     async getKitchenOrders(branchId) {
         return this.orderModel
@@ -154,6 +185,17 @@ let OrdersService = class OrdersService {
         if (!allItemsServed) {
             throw new common_1.BadRequestException('Cannot close table: Not all items have been served.');
         }
+        await this.redisService.clearOrderTimers(orderId);
+        order.billingStatus = order_enums_1.BillingStatus.PAID;
+        order.closedAt = new Date();
+        return await order.save();
+    }
+    async forceCloseOrder(orderId) {
+        const order = await this.orderModel.findById(orderId);
+        if (!order)
+            throw new common_1.NotFoundException('Order not found');
+        await this.redisService.clearOrderTimers(orderId);
+        order.status = order_enums_1.OrderStatus.COMPLETED;
         order.billingStatus = order_enums_1.BillingStatus.PAID;
         order.closedAt = new Date();
         return await order.save();
@@ -164,6 +206,70 @@ let OrdersService = class OrdersService {
     async findAll() {
         return this.orderModel.find().exec();
     }
+    async addItemsToOrder(orderId, addDto) {
+        const { branchId, items } = addDto;
+        const order = await this.orderModel.findById(orderId);
+        if (!order)
+            throw new common_1.NotFoundException(`Order ${orderId} not found.`);
+        if (order.status === order_enums_1.OrderStatus.COMPLETED) {
+            throw new common_1.BadRequestException('Cannot add items to a completed order.');
+        }
+        const today = new Date().toISOString().split('T')[0];
+        const processedItems = [];
+        let extraAmount = 0;
+        for (const itemDto of items) {
+            const product = await this.productModel.findById(itemDto.productId);
+            if (!product)
+                throw new common_1.NotFoundException(`Product ${itemDto.productId} not found.`);
+            const branchData = product.branchAvailability.find((b) => b.branchId.toString() === branchId);
+            if (!branchData || !branchData.isAvailable) {
+                throw new common_1.BadRequestException(`'${product.name}' is not available at this location.`);
+            }
+            let todayStockIndex = branchData.specificDateStock.findIndex(s => s.date === today);
+            let currentStock = todayStockIndex >= 0 ? branchData.specificDateStock[todayStockIndex].quantity : branchData.defaultDailyQuantity;
+            if (currentStock < itemDto.quantity) {
+                throw new common_1.BadRequestException(`Only ${currentStock} portions of '${product.name}' left today.`);
+            }
+            let itemBasePrice = product.standardPrice;
+            if (itemDto.selectedSize) {
+                const sizeData = product.sizes.find(s => s.name === itemDto.selectedSize);
+                if (sizeData)
+                    itemBasePrice = sizeData.price;
+            }
+            let additionsPrice = 0;
+            for (const addName of (itemDto.selectedAdditions || [])) {
+                const addData = product.additions.find(a => a.name === addName);
+                if (addData)
+                    additionsPrice += addData.extraPrice;
+            }
+            const calculatedPrice = (itemBasePrice + additionsPrice) * itemDto.quantity;
+            extraAmount += calculatedPrice;
+            if (todayStockIndex >= 0) {
+                branchData.specificDateStock[todayStockIndex].quantity -= itemDto.quantity;
+            }
+            else {
+                branchData.specificDateStock.push({ date: today, quantity: branchData.defaultDailyQuantity - itemDto.quantity });
+            }
+            product.markModified('branchAvailability');
+            await product.save();
+            processedItems.push({
+                productId: product._id,
+                name: product.name,
+                quantity: itemDto.quantity,
+                selectedSize: itemDto.selectedSize,
+                selectedAdditions: itemDto.selectedAdditions,
+                calculatedPrice,
+                courseCategory: product.courseCategory,
+                status: order_enums_1.ItemStatus.PENDING,
+                statusHistory: [{ status: order_enums_1.ItemStatus.PENDING, timestamp: new Date() }],
+            });
+        }
+        return this.orderModel.findByIdAndUpdate(orderId, {
+            $push: { items: { $each: processedItems } },
+            $inc: { totalAmount: extraAmount },
+            $set: { status: order_enums_1.OrderStatus.IN_PROGRESS },
+        }, { new: true });
+    }
 };
 exports.OrdersService = OrdersService;
 exports.OrdersService = OrdersService = __decorate([
@@ -171,6 +277,7 @@ exports.OrdersService = OrdersService = __decorate([
     __param(0, (0, mongoose_1.InjectModel)(order_schema_1.Order.name)),
     __param(1, (0, mongoose_1.InjectModel)(product_schema_1.Product.name)),
     __metadata("design:paramtypes", [mongoose_2.Model,
-        mongoose_2.Model])
+        mongoose_2.Model,
+        redis_service_1.RedisService])
 ], OrdersService);
 //# sourceMappingURL=orders.service.js.map

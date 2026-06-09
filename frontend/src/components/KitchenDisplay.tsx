@@ -51,6 +51,44 @@ const OrderTimer = ({ createdAt }: { createdAt: string }) => {
   return <span className="font-mono tabular-nums tracking-widest">{elapsed}</span>;
 };
 
+// Per-item cooking timer — flashes red after 15 seconds; pass inline=true for compact text-only output
+const CookingTimer = ({ startedAt, inline }: { startedAt: string; inline?: boolean }) => {
+  const [seconds, setSeconds] = useState(0);
+
+  useEffect(() => {
+    const update = () => {
+      setSeconds(Math.floor((new Date().getTime() - new Date(startedAt).getTime()) / 1000));
+    };
+    update();
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
+  }, [startedAt]);
+
+  const isOverdue = seconds > 15;
+  const hh = String(Math.floor(seconds / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');
+  const ss = String(seconds % 60).padStart(2, '0');
+
+  if (inline) {
+    return <span className={`font-mono tabular-nums ${isOverdue ? 'text-red-300' : 'text-green-300'}`}>{mm}:{ss}</span>;
+  }
+
+  return (
+    <div className={`flex items-center gap-2 mb-3 rounded-lg px-3 py-2 border transition-colors ${
+      isOverdue
+        ? 'bg-red-950/60 border-red-500/60 animate-pulse'
+        : 'bg-green-950/50 border-green-500/30'
+    }`}>
+      <span className={`text-[10px] font-black uppercase tracking-wider ${isOverdue ? 'text-red-400' : 'text-green-400'}`}>
+        {isOverdue ? '🔥 Overdue' : 'Cooking'}
+      </span>
+      <span className={`font-black text-sm font-mono ${isOverdue ? 'text-red-300' : 'text-green-300'}`}>
+        {hh}:{mm}:{ss}
+      </span>
+    </div>
+  );
+};
+
 // Category Color Dictionary
 const getCategoryStyles = (category: string = 'general') => {
   switch (category.toLowerCase()) {
@@ -72,6 +110,10 @@ export default function KitchenDisplay() {
   const [loading, setLoading] = useState(false);
   
   const [qcCountdowns, setQcCountdowns] = useState<Record<string, number>>({});
+  // Per-item cooking timers: key = itemId or "orderId-index", value = ISO timestamp of when cooking started
+  const [cookingStartTimes, setCookingStartTimes] = useState<Record<string, string>>({});
+  // Tick every second so item cards recompute overdue state without lifting CookingTimer state
+  const [tick, setTick] = useState(0);
   const timerIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Fetch Orders, Tables, and Reservations
@@ -85,7 +127,28 @@ export default function KitchenDisplay() {
       ]);
       
       const ordersData = await ordersRes.json();
-      if (Array.isArray(ordersData)) setOrders(ordersData);
+      if (Array.isArray(ordersData)) {
+        // Merge: preserve any optimistically-set PREPARING status that the server
+        // hasn't confirmed yet (avoids the 10s poll reverting the UI back to PENDING).
+        setOrders(prev => {
+          return ordersData.map((serverOrder: Order) => {
+            const localOrder = prev.find(o => o._id === serverOrder._id);
+            if (!localOrder) return serverOrder;
+            return {
+              ...serverOrder,
+              items: serverOrder.items.map((serverItem: OrderItem, idx: number) => {
+                const localItem = localOrder.items.find(li => li._id && li._id === serverItem._id)
+                  ?? localOrder.items[idx];
+                // If local state is ahead of server (e.g. optimistic PREPARING) keep it
+                const statusRank = { PENDING: 0, PREPARING: 1, READY: 2, SERVED: 3 };
+                const serverRank = statusRank[serverItem.status] ?? 0;
+                const localRank = localItem ? (statusRank[localItem.status] ?? 0) : 0;
+                return localRank > serverRank ? { ...serverItem, status: localItem!.status } : serverItem;
+              }),
+            };
+          });
+        });
+      }
       
       if (tablesRes.ok) setTables(await tablesRes.json());
       if (resRes.ok) setReservations(await resRes.json());
@@ -103,6 +166,13 @@ export default function KitchenDisplay() {
       return () => clearInterval(interval);
     }
   }, [selectedBranch]);
+
+  // Drive 1-second re-renders so item cards recompute overdue state live
+  useEffect(() => {
+    if (Object.keys(cookingStartTimes).length === 0) return;
+    const t = setInterval(() => setTick(n => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [cookingStartTimes]);
 
   // 30-Second Auto-Complete Logic
   useEffect(() => {
@@ -147,6 +217,21 @@ export default function KitchenDisplay() {
   }, [qcCountdowns]);
 
   const updateItemStatus = async (orderId: string, itemId: string | undefined, nextStatus: string, originalIndex: number) => {
+    const itemKey = itemId || `${orderId}-${originalIndex}`;
+
+    // Start the per-item cooking timer the moment the chef clicks "Start Cooking"
+    if (nextStatus === 'PREPARING') {
+      setCookingStartTimes(prev => ({ ...prev, [itemKey]: new Date().toISOString() }));
+    }
+    // Clear the cooking timer when the item is marked ready
+    if (nextStatus === 'READY') {
+      setCookingStartTimes(prev => {
+        const next = { ...prev };
+        delete next[itemKey];
+        return next;
+      });
+    }
+
     try {
       setOrders(currentOrders => 
         currentOrders.map(order => {
@@ -170,7 +255,9 @@ export default function KitchenDisplay() {
         body: JSON.stringify({ status: nextStatus }),
       });
     } catch (error) {
-      fetchData(); 
+      console.error('Failed to update item status:', error);
+      // Do NOT call fetchData() here — it would revert the optimistic UI update.
+      // The next scheduled poll will self-correct if needed.
     }
   };
 
@@ -189,7 +276,8 @@ export default function KitchenDisplay() {
         })
       ));
     } catch (error) {
-      fetchData();
+      console.error('Failed to complete order:', error);
+      // Do not re-fetch — optimistic removal stays. Next poll will reconcile.
     }
   };
 
@@ -221,6 +309,13 @@ export default function KitchenDisplay() {
           });
         }
       });
+    });
+
+    // Group same-name items together, oldest order first within each name group
+    flattened.sort((a, b) => {
+      const nameCompare = a.name.localeCompare(b.name);
+      if (nameCompare !== 0) return nameCompare;
+      return new Date(a.orderCreatedAt).getTime() - new Date(b.orderCreatedAt).getTime();
     });
 
     return flattened.reduce((acc, item) => {
@@ -279,7 +374,7 @@ export default function KitchenDisplay() {
             <div className="flex flex-wrap gap-6">
               {orders.length === 0 && <div className="text-gray-600 font-bold italic text-sm">No active tables.</div>}
               
-              {orders.map(order => {
+              {[...orders].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()).map(order => {
                 const totalItems = order.items.length;
                 const readyItems = order.items.filter(i => i.status === 'READY' || i.status === 'SERVED').length;
                 const progressPct = totalItems === 0 ? 0 : Math.round((readyItems / totalItems) * 100);
@@ -385,64 +480,143 @@ export default function KitchenDisplay() {
                       </span>
                     </div>
 
-                    {/* Station Grid (Small Dynamic Cards) */}
-                    <div className="p-6 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
-                      {items.map((item) => {
-                        const tableInfo = getTableInfo(item.tableId, item.reservationId);
-                        
+                    {/* Station Grid — one card per unique dish, rows inside per table order */}
+                    <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                      {Object.entries(
+                        items.reduce((acc, item) => {
+                          if (!acc[item.name]) acc[item.name] = [];
+                          acc[item.name].push(item);
+                          return acc;
+                        }, {} as Record<string, FlattenedItem[]>)
+                      ).map(([dishName, groupItems]) => {
+                        const totalQty = groupItems.reduce((sum, i) => sum + i.quantity, 0);
+
+                        const anyOverdue = groupItems.some(item => {
+                          const k = item._id || `${item.orderId}-${item.originalIndex}`;
+                          const start = cookingStartTimes[k];
+                          return item.status === 'PREPARING' && !!start &&
+                            Math.floor((Date.now() - new Date(start).getTime()) / 1000) > 15;
+                        });
+                        const allPreparing = groupItems.every(i => i.status === 'PREPARING');
+
+                        const overdueClass = tick % 2 === 0
+                          ? 'bg-red-900/70 border-red-400 shadow-[0_0_24px_rgba(239,68,68,0.7)]'
+                          : 'bg-amber-900/60 border-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.6)]';
+
+                        const cardClass = anyOverdue ? overdueClass
+                          : allPreparing ? 'bg-gray-800 border-green-500'
+                          : `bg-gray-950 ${styles.border}`;
+
                         return (
-                          <div key={item._id || `item-${item.orderId}-${item.originalIndex}`} className={`p-5 rounded-xl border-2 flex flex-col justify-between transition-colors h-auto ${item.status === 'PREPARING' ? 'bg-gray-800 border-green-500' : `bg-gray-950 ${styles.border}`}`}>
-                            
-                            <div>
-                              {/* Top Meta Data */}
-                              <div className="flex justify-between items-start mb-4 border-b border-gray-800 pb-3">
-                                <div className="flex flex-col gap-1">
-                                  <span className="bg-white text-black text-[11px] font-black px-2 py-0.5 rounded uppercase tracking-widest w-max">
-                                    TBL {tableInfo.tableNumber}
-                                  </span>
-                                  <span className="text-[10px] text-gray-400 font-bold">
-                                    👥 {tableInfo.partySize}
-                                  </span>
-                                </div>
-                                <span className="text-[10px] text-gray-400 font-black bg-black px-2 py-1 rounded tracking-widest">
-                                  ⏱️ <OrderTimer createdAt={item.orderCreatedAt} />
-                                </span>
-                              </div>
-                              
-                              {/* Item Name */}
-                              <div className={`font-black text-xl leading-tight mb-3 ${styles.text}`}>
-                                <span className="text-white bg-white/10 px-1.5 py-0.5 rounded mr-2 text-lg">{item.quantity}x</span> 
-                                {item.name}
-                              </div>
+                          <div key={dishName} className={`rounded-xl border-2 overflow-hidden ${cardClass}`}>
 
-                              {/* Mods */}
-                              {(item.selectedSize || item.selectedAdditions.length > 0) && (
-                                <div className="text-xs font-bold text-gray-300 mb-4 space-y-1">
-                                  {item.selectedSize && <div className="uppercase">Sz: {item.selectedSize}</div>}
-                                  {item.selectedAdditions.map((add, i) => <div key={i} className="text-orange-400">+ {add}</div>)}
-                                </div>
-                              )}
+                            {/* Dish header — name + total count badge */}
+                            <div className={`px-4 py-3 flex items-center justify-between border-b border-gray-700/60 ${styles.bg}`}>
+                              <span className={`font-black text-base uppercase tracking-wide leading-tight ${styles.text}`}>{dishName}</span>
+                              <span className="bg-white text-black text-sm font-black px-2.5 py-0.5 rounded-lg shrink-0 ml-2">
+                                ×{totalQty}
+                              </span>
                             </div>
 
-                            {/* Actions */}
-                            <div className="mt-2 pt-4 border-t border-gray-800/50">
-                              {item.status === 'PENDING' && (
-                                <button 
-                                  onClick={() => updateItemStatus(item.orderId, item._id, 'PREPARING', item.originalIndex)}
-                                  className="w-full bg-transparent border-2 border-yellow-500 text-yellow-500 hover:bg-yellow-500 hover:text-black font-black text-sm uppercase tracking-widest py-3 rounded-xl transition-all active:scale-95"
-                                >
-                                  Start Cooking
-                                </button>
-                              )}
-                              {item.status === 'PREPARING' && (
-                                <button 
-                                  onClick={() => updateItemStatus(item.orderId, item._id, 'READY', item.originalIndex)}
-                                  className="w-full bg-green-500 hover:bg-green-400 text-white font-black text-sm uppercase tracking-widest py-3 rounded-xl transition-all active:scale-95 shadow-[0_0_15px_rgba(34,197,94,0.3)] animate-pulse"
-                                >
-                                  Mark Ready
-                                </button>
-                              )}
+                            {/* One row per table order */}
+                            <div className="divide-y divide-gray-800/60">
+                              {groupItems.map(item => {
+                                const tableInfo = getTableInfo(item.tableId, item.reservationId);
+                                const itemKey = item._id || `${item.orderId}-${item.originalIndex}`;
+                                const cookingStart = cookingStartTimes[itemKey];
+                                const cookingSeconds = cookingStart
+                                  ? Math.floor((Date.now() - new Date(cookingStart).getTime()) / 1000)
+                                  : 0;
+                                const rowOverdue = item.status === 'PREPARING' && cookingSeconds > 15;
+
+                                return (
+                                  <div key={itemKey} className={`flex items-center gap-3 px-4 py-3 ${
+                                    rowOverdue ? 'bg-red-900/20' : item.status === 'PREPARING' ? 'bg-green-900/10' : ''
+                                  }`}>
+                                    {/* Left info */}
+                                    <div className="flex items-center gap-2 flex-1 min-w-0 flex-wrap">
+                                      <span className="bg-white text-black text-[11px] font-black px-2 py-0.5 rounded uppercase tracking-widest shrink-0">
+                                        TBL {tableInfo.tableNumber}
+                                      </span>
+                                      <span className="text-xs font-bold text-gray-400 shrink-0">{item.quantity}×</span>
+
+                                      {/* Mods inline */}
+                                      {(item.selectedSize || item.selectedAdditions.length > 0) && (
+                                        <span className="text-[10px] font-bold text-orange-400 shrink-0">
+                                          {item.selectedSize && `Sz:${item.selectedSize}`}
+                                          {item.selectedSize && item.selectedAdditions.length > 0 && ' '}
+                                          {item.selectedAdditions.join(', ')}
+                                        </span>
+                                      )}
+
+                                      {/* Order age */}
+                                      <span className="text-[9px] text-gray-500 font-black bg-black/40 px-1.5 py-0.5 rounded font-mono shrink-0">
+                                        ⏱️ <OrderTimer createdAt={item.orderCreatedAt} />
+                                      </span>
+
+                                      {/* Cooking timer */}
+                                      {item.status === 'PREPARING' && cookingStart && (
+                                        <span className={`text-[9px] font-black font-mono px-1.5 py-0.5 rounded shrink-0 ${
+                                          rowOverdue ? 'text-red-300 bg-red-950/60' : 'text-green-300 bg-green-950/50'
+                                        }`}>
+                                          🍳 <CookingTimer startedAt={cookingStart} inline />
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    {/* Right: individual action button */}
+                                    <div className="shrink-0">
+                                      {item.status === 'PENDING' && (
+                                        <button
+                                          onClick={() => updateItemStatus(item.orderId, item._id, 'PREPARING', item.originalIndex)}
+                                          className="text-[11px] font-black uppercase tracking-wider border-2 border-yellow-500 text-yellow-400 hover:bg-yellow-500 hover:text-black px-3 py-1.5 rounded-lg transition-all active:scale-95"
+                                        >
+                                          Start
+                                        </button>
+                                      )}
+                                      {item.status === 'PREPARING' && (
+                                        <button
+                                          onClick={() => updateItemStatus(item.orderId, item._id, 'READY', item.originalIndex)}
+                                          className="text-[11px] font-black uppercase tracking-wider bg-green-500 hover:bg-green-400 text-white px-3 py-1.5 rounded-lg transition-all active:scale-95 animate-pulse"
+                                        >
+                                          Ready
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
+
+                            {/* Bulk actions — only shown when 2+ rows share a common pending status */}
+                            {(() => {
+                              const pendingRows  = groupItems.filter(i => i.status === 'PENDING');
+                              const preparingRows = groupItems.filter(i => i.status === 'PREPARING');
+                              return (
+                                <>
+                                  {pendingRows.length >= 2 && (
+                                    <div className="px-4 pb-3 pt-2 border-t border-gray-700/60">
+                                      <button
+                                        onClick={() => pendingRows.forEach(item => updateItemStatus(item.orderId, item._id, 'PREPARING', item.originalIndex))}
+                                        className="w-full border-2 border-yellow-500 text-yellow-400 hover:bg-yellow-500 hover:text-black font-black text-xs uppercase tracking-wider py-2 rounded-lg transition-all active:scale-95"
+                                      >
+                                        ▶ Start All {pendingRows.length}
+                                      </button>
+                                    </div>
+                                  )}
+                                  {preparingRows.length >= 2 && (
+                                    <div className="px-4 pb-3 pt-2 border-t border-gray-700/60">
+                                      <button
+                                        onClick={() => preparingRows.forEach(item => updateItemStatus(item.orderId, item._id, 'READY', item.originalIndex))}
+                                        className="w-full bg-green-500 hover:bg-green-400 text-white font-black text-xs uppercase tracking-widest py-2 rounded-lg transition-all active:scale-95 shadow-[0_0_12px_rgba(34,197,94,0.3)]"
+                                      >
+                                        ✓ Ready All {preparingRows.length}
+                                      </button>
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </div>
                         );
                       })}

@@ -45,11 +45,11 @@ export default function BranchSelector({
       });
   }, []);
 
-  // Helper to calculate last reservation (1 hour before close)
+  // Helper to calculate last reservation (1 hour before close, handles post-midnight e.g. 27:00 → 02:00)
   const calculateLastReservation = (closingTime?: string) => {
-    if (!closingTime) return '--:--';
+    if (!closingTime) return null; // no hours set — open 24h
     const [hours, minutes] = closingTime.split(':').map(Number);
-    const lastHour = hours - 1; // Subtract 1 hour
+    const lastHour = (hours - 1) % 24;
     return `${String(lastHour).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
   };
 
@@ -75,8 +75,10 @@ export default function BranchSelector({
               ? branch.name.split(',').map(s => s.trim()) 
               : [branch.name, ''];
 
-            // Check if today is one of the closing days
-            const isClosedToday = branch.closingDay?.includes(currentDay) || false;
+            // Check if today is one of the closing days (exact match after splitting comma-separated list)
+            const isClosedToday = branch.closingDay
+              ? branch.closingDay.split(',').map(d => d.trim()).includes(currentDay)
+              : false;
 
             return (
               <button
@@ -152,15 +154,27 @@ export default function BranchSelector({
                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4 opacity-70">
                         <path fillRule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z" clipRule="evenodd" />
                       </svg>
-                      {branch.openingTime || '12:00'} - {branch.closingTime || '23:00'}
+                      {branch.openingTime && branch.closingTime
+                        ? `${branch.openingTime} – ${branch.closingTime}`
+                        : <span className="text-emerald-600 font-black text-xs uppercase tracking-widest">Open 24 / 7</span>
+                      }
                     </div>
-                    <div className={`text-[10px] sm:text-xs font-black uppercase tracking-wider px-2 py-1 rounded-md border ${
-                      isClosedToday 
-                        ? 'text-red-700 bg-red-100 border-red-200' 
-                        : 'text-green-600 bg-green-50 border-green-200'
-                    }`}>
-                      Last Booking: {calculateLastReservation(branch.closingTime || '23:00')}
-                    </div>
+                    {(() => {
+                      const lastBooking = calculateLastReservation(branch.closingTime);
+                      return lastBooking ? (
+                        <div className={`text-[10px] sm:text-xs font-black uppercase tracking-wider px-2 py-1 rounded-md border ${
+                          isClosedToday
+                            ? 'text-red-700 bg-red-100 border-red-200'
+                            : 'text-green-600 bg-green-50 border-green-200'
+                        }`}>
+                          Last Booking: {lastBooking}
+                        </div>
+                      ) : (
+                        <div className="text-[10px] sm:text-xs font-black uppercase tracking-wider px-2 py-1 rounded-md border text-emerald-600 bg-emerald-50 border-emerald-200">
+                          No cutoff
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Closing Days */}

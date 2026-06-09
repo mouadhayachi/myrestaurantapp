@@ -14,6 +14,18 @@ export declare class ReservationsService {
     } & {
         id: string;
     }>;
+    createWalkInReservation(dto: {
+        branchId: string;
+        tableId: string;
+        partySize?: number;
+    }): Promise<import("mongoose").Document<unknown, {}, Reservation, {}, import("mongoose").DefaultSchemaOptions> & Reservation & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    }>;
+    releaseTable(tableId: string): Promise<import("mongoose").UpdateWriteOpResult>;
     findAll(): Promise<(import("mongoose").Document<unknown, {}, Reservation, {}, import("mongoose").DefaultSchemaOptions> & Reservation & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {

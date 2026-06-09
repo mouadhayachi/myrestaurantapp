@@ -2,10 +2,12 @@ import { Model } from 'mongoose';
 import { Order } from './schemas/order.schema';
 import { Product } from '../products/schemas/product.schema';
 import { ItemStatus } from './enums/order.enums';
+import { RedisService } from '../redis/redis.service';
 export declare class OrdersService {
     private orderModel;
     private productModel;
-    constructor(orderModel: Model<Order>, productModel: Model<Product>);
+    private readonly redisService;
+    constructor(orderModel: Model<Order>, productModel: Model<Product>, redisService: RedisService);
     createOrder(createOrderDto: any): Promise<import("mongoose").Document<unknown, {}, Order, {}, import("mongoose").DefaultSchemaOptions> & Order & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
@@ -30,13 +32,13 @@ export declare class OrdersService {
         payload: any;
         order?: undefined;
     })[]>;
-    updateItemStatus(orderId: string, itemId: string, newStatus: ItemStatus): Promise<import("mongoose").Document<unknown, {}, Order, {}, import("mongoose").DefaultSchemaOptions> & Order & Required<{
+    updateItemStatus(orderId: string, itemId: string, newStatus: ItemStatus): Promise<(import("mongoose").Document<unknown, {}, Order, {}, import("mongoose").DefaultSchemaOptions> & Order & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
         __v: number;
     } & {
         id: string;
-    }>;
+    }) | null | undefined>;
     getKitchenOrders(branchId: string): Promise<(import("mongoose").Document<unknown, {}, Order, {}, import("mongoose").DefaultSchemaOptions> & Order & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
@@ -45,6 +47,13 @@ export declare class OrdersService {
         id: string;
     })[]>;
     closeOrder(orderId: string): Promise<import("mongoose").Document<unknown, {}, Order, {}, import("mongoose").DefaultSchemaOptions> & Order & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    }>;
+    forceCloseOrder(orderId: string): Promise<import("mongoose").Document<unknown, {}, Order, {}, import("mongoose").DefaultSchemaOptions> & Order & Required<{
         _id: import("mongoose").Types.ObjectId;
     }> & {
         __v: number;
@@ -65,4 +74,11 @@ export declare class OrdersService {
     } & {
         id: string;
     })[]>;
+    addItemsToOrder(orderId: string, addDto: any): Promise<(import("mongoose").Document<unknown, {}, Order, {}, import("mongoose").DefaultSchemaOptions> & Order & Required<{
+        _id: import("mongoose").Types.ObjectId;
+    }> & {
+        __v: number;
+    } & {
+        id: string;
+    }) | null>;
 }

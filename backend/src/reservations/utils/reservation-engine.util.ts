@@ -9,7 +9,7 @@ export interface ReservationConfig {
 
 export const DEFAULT_RESERVATION_CONFIG: ReservationConfig = {
   openTime: '12:00',
-  closeTime: '22:00',
+  closeTime: '27:00', // 3 AM (post-midnight: 27h = 24h + 3h)
   stepMinutes: 30,
   cleaningBufferMinutes: 0, // could be adjusted table turn over buffer
 };

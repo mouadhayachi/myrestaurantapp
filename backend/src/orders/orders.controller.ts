@@ -42,6 +42,20 @@ export class OrdersController {
     return this.ordersService.closeOrder(orderId);
   }
 
+  @Patch(':orderId/force-close')
+  forceCloseOrder(@Param('orderId') orderId: string) {
+    return this.ordersService.forceCloseOrder(orderId);
+  }
+
+  // NEW: Add items to an existing in-progress order (second round)
+  @Patch(':orderId/add-items')
+  addItemsToOrder(
+    @Param('orderId') orderId: string,
+    @Body() addItemsDto: any,
+  ) {
+    return this.ordersService.addItemsToOrder(orderId, addItemsDto);
+  }
+
   @Post('bulk')
   async createBulk(@Body() createOrderDtos: any[]) {
     if (!Array.isArray(createOrderDtos)) {

@@ -95,6 +95,40 @@ export class ReservationsService {
     return savedReservation;
   }
 
+  async createWalkInReservation(dto: { branchId: string; tableId: string; partySize?: number }) {
+    const { branchId, tableId, partySize = 2 } = dto;
+    const now = new Date();
+    const date = now.toISOString().split('T')[0];
+    const startH = String(now.getHours()).padStart(2, '0');
+    const startM = String(now.getMinutes()).padStart(2, '0');
+    const startTime = `${startH}:${startM}`;
+    const endDate = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+    const endH = String(endDate.getHours()).padStart(2, '0');
+    const endM = String(endDate.getMinutes()).padStart(2, '0');
+    const endTime = `${endH}:${endM}`;
+
+    const newReservation = new this.reservationModel({
+      branchId,
+      tableIds: [tableId],
+      customerName: 'Walk-in',
+      customerPhone: 'N/A',
+      partySize,
+      date,
+      startTime,
+      endTime,
+      status: 'Confirmed',
+    });
+
+    return newReservation.save();
+  }
+
+  async releaseTable(tableId: string) {
+    return this.reservationModel.updateMany(
+      { tableIds: tableId, status: 'Confirmed' },
+      { $set: { status: 'Completed' } },
+    );
+  }
+
   async findAll() {
     return this.reservationModel.find().exec();
   }
@@ -161,9 +195,9 @@ export class ReservationsService {
   ): string[] {
     const validAvailableMinutes: number[] = [];
     
-    // Set boundaries (12:00 to 22:00 for last booking)
+    // Set boundaries (12:00 to 03:00 for last booking — 27:00 represents 3 AM post-midnight)
     const openMin = ReservationEngine.timeToMinutes('12:00'); 
-    const closeMin = ReservationEngine.timeToMinutes('22:00'); 
+    const closeMin = ReservationEngine.timeToMinutes('27:00'); 
     const interval = 30; 
     const requestedStartMin = ReservationEngine.timeToMinutes(requestedStartTime);
 
