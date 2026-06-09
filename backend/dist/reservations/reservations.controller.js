@@ -20,6 +20,12 @@ let ReservationsController = class ReservationsController {
     constructor(reservationsService) {
         this.reservationsService = reservationsService;
     }
+    createWalkIn(dto) {
+        return this.reservationsService.createWalkInReservation(dto);
+    }
+    releaseTable(tableId) {
+        return this.reservationsService.releaseTable(tableId);
+    }
     create(createReservationDto) {
         return this.reservationsService.createReservation(createReservationDto);
     }
@@ -28,6 +34,20 @@ let ReservationsController = class ReservationsController {
     }
 };
 exports.ReservationsController = ReservationsController;
+__decorate([
+    (0, common_1.Post)('walk-in'),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], ReservationsController.prototype, "createWalkIn", null);
+__decorate([
+    (0, common_1.Patch)('release-table/:tableId'),
+    __param(0, (0, common_1.Param)('tableId')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], ReservationsController.prototype, "releaseTable", null);
 __decorate([
     (0, common_1.Post)(),
     __param(0, (0, common_1.Body)()),

@@ -39,6 +39,12 @@ let OrdersController = class OrdersController {
     closeOrder(orderId) {
         return this.ordersService.closeOrder(orderId);
     }
+    forceCloseOrder(orderId) {
+        return this.ordersService.forceCloseOrder(orderId);
+    }
+    addItemsToOrder(orderId, addItemsDto) {
+        return this.ordersService.addItemsToOrder(orderId, addItemsDto);
+    }
     async createBulk(createOrderDtos) {
         if (!Array.isArray(createOrderDtos)) {
             throw new common_1.BadRequestException('Payload must be an array of order objects.');
@@ -90,6 +96,21 @@ __decorate([
     __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", void 0)
 ], OrdersController.prototype, "closeOrder", null);
+__decorate([
+    (0, common_1.Patch)(':orderId/force-close'),
+    __param(0, (0, common_1.Param)('orderId')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], OrdersController.prototype, "forceCloseOrder", null);
+__decorate([
+    (0, common_1.Patch)(':orderId/add-items'),
+    __param(0, (0, common_1.Param)('orderId')),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", void 0)
+], OrdersController.prototype, "addItemsToOrder", null);
 __decorate([
     (0, common_1.Post)('bulk'),
     __param(0, (0, common_1.Body)()),

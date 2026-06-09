@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ReservationEngine = exports.DEFAULT_RESERVATION_CONFIG = void 0;
 exports.DEFAULT_RESERVATION_CONFIG = {
     openTime: '12:00',
-    closeTime: '22:00',
+    closeTime: '27:00',
     stepMinutes: 30,
     cleaningBufferMinutes: 0,
 };

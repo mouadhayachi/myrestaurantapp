@@ -21,7 +21,25 @@ export declare const ReservationSchema: import("mongoose").Schema<Reservation, i
 }, "id"> & {
     id: string;
 }, {
+    date?: import("mongoose").SchemaDefinitionProperty<string, Reservation, Document<unknown, {}, Reservation, {
+        id: string;
+    }, import("mongoose").DefaultSchemaOptions> & Omit<Reservation & Required<{
+        _id: Types.ObjectId;
+    }> & {
+        __v: number;
+    }, "id"> & {
+        id: string;
+    }> | undefined;
     _id?: import("mongoose").SchemaDefinitionProperty<Types.ObjectId, Reservation, Document<unknown, {}, Reservation, {
+        id: string;
+    }, import("mongoose").DefaultSchemaOptions> & Omit<Reservation & Required<{
+        _id: Types.ObjectId;
+    }> & {
+        __v: number;
+    }, "id"> & {
+        id: string;
+    }> | undefined;
+    status?: import("mongoose").SchemaDefinitionProperty<string, Reservation, Document<unknown, {}, Reservation, {
         id: string;
     }, import("mongoose").DefaultSchemaOptions> & Omit<Reservation & Required<{
         _id: Types.ObjectId;
@@ -75,15 +93,6 @@ export declare const ReservationSchema: import("mongoose").Schema<Reservation, i
     }, "id"> & {
         id: string;
     }> | undefined;
-    date?: import("mongoose").SchemaDefinitionProperty<string, Reservation, Document<unknown, {}, Reservation, {
-        id: string;
-    }, import("mongoose").DefaultSchemaOptions> & Omit<Reservation & Required<{
-        _id: Types.ObjectId;
-    }> & {
-        __v: number;
-    }, "id"> & {
-        id: string;
-    }> | undefined;
     startTime?: import("mongoose").SchemaDefinitionProperty<string, Reservation, Document<unknown, {}, Reservation, {
         id: string;
     }, import("mongoose").DefaultSchemaOptions> & Omit<Reservation & Required<{
@@ -94,15 +103,6 @@ export declare const ReservationSchema: import("mongoose").Schema<Reservation, i
         id: string;
     }> | undefined;
     endTime?: import("mongoose").SchemaDefinitionProperty<string, Reservation, Document<unknown, {}, Reservation, {
-        id: string;
-    }, import("mongoose").DefaultSchemaOptions> & Omit<Reservation & Required<{
-        _id: Types.ObjectId;
-    }> & {
-        __v: number;
-    }, "id"> & {
-        id: string;
-    }> | undefined;
-    status?: import("mongoose").SchemaDefinitionProperty<string, Reservation, Document<unknown, {}, Reservation, {
         id: string;
     }, import("mongoose").DefaultSchemaOptions> & Omit<Reservation & Required<{
         _id: Types.ObjectId;

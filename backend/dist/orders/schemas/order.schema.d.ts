@@ -27,6 +27,7 @@ export declare class OrderItem {
     courseCategory: CourseCategory;
     status: ItemStatus;
     statusHistory: StatusLog[];
+    cookingDurationSeconds?: number;
 }
 export declare class Order extends Document {
     branchId: Types.ObjectId;
@@ -54,7 +55,25 @@ export declare const OrderSchema: import("mongoose").Schema<Order, import("mongo
 }, "id"> & {
     id: string;
 }, {
+    items?: import("mongoose").SchemaDefinitionProperty<OrderItem[], Order, Document<unknown, {}, Order, {
+        id: string;
+    }, import("mongoose").DefaultSchemaOptions> & Omit<Order & Required<{
+        _id: Types.ObjectId;
+    }> & {
+        __v: number;
+    }, "id"> & {
+        id: string;
+    }> | undefined;
     _id?: import("mongoose").SchemaDefinitionProperty<Types.ObjectId, Order, Document<unknown, {}, Order, {
+        id: string;
+    }, import("mongoose").DefaultSchemaOptions> & Omit<Order & Required<{
+        _id: Types.ObjectId;
+    }> & {
+        __v: number;
+    }, "id"> & {
+        id: string;
+    }> | undefined;
+    status?: import("mongoose").SchemaDefinitionProperty<OrderStatus, Order, Document<unknown, {}, Order, {
         id: string;
     }, import("mongoose").DefaultSchemaOptions> & Omit<Order & Required<{
         _id: Types.ObjectId;
@@ -90,25 +109,7 @@ export declare const OrderSchema: import("mongoose").Schema<Order, import("mongo
     }, "id"> & {
         id: string;
     }> | undefined;
-    items?: import("mongoose").SchemaDefinitionProperty<OrderItem[], Order, Document<unknown, {}, Order, {
-        id: string;
-    }, import("mongoose").DefaultSchemaOptions> & Omit<Order & Required<{
-        _id: Types.ObjectId;
-    }> & {
-        __v: number;
-    }, "id"> & {
-        id: string;
-    }> | undefined;
     totalAmount?: import("mongoose").SchemaDefinitionProperty<number, Order, Document<unknown, {}, Order, {
-        id: string;
-    }, import("mongoose").DefaultSchemaOptions> & Omit<Order & Required<{
-        _id: Types.ObjectId;
-    }> & {
-        __v: number;
-    }, "id"> & {
-        id: string;
-    }> | undefined;
-    status?: import("mongoose").SchemaDefinitionProperty<OrderStatus, Order, Document<unknown, {}, Order, {
         id: string;
     }, import("mongoose").DefaultSchemaOptions> & Omit<Order & Required<{
         _id: Types.ObjectId;

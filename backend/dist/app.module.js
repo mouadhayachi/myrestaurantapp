@@ -17,6 +17,7 @@ const orders_module_1 = require("./orders/orders.module");
 const payments_module_1 = require("./payments/payments.module");
 const config_1 = require("@nestjs/config");
 const bullmq_1 = require("@nestjs/bullmq");
+const redis_module_1 = require("./redis/redis.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -25,6 +26,7 @@ exports.AppModule = AppModule = __decorate([
         imports: [
             mongoose_1.MongooseModule.forRoot('mongodb://localhost:27017/restaurant-db'),
             config_1.ConfigModule.forRoot({ isGlobal: true }),
+            redis_module_1.RedisModule,
             branches_module_1.BranchesModule,
             tables_module_1.TablesModule,
             products_module_1.ProductsModule,
